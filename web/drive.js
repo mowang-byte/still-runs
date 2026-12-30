@@ -40,13 +40,15 @@ export function physics(v,h,gas,turn,boost,brake,walls,assist=true){
   if(v.charge<=.01)v.lock=true;
   if(v.charge>14||!boost)v.lock=false;
   v.boost=boost&&v.fans>0&&!v.lock;
-  v.charge=clamp(v.charge+h*(v.boost?-14*v.fans:3.4+v.generator*9),0,v.capacity);
+  v.charge=clamp(v.charge+h*(v.boost?-14*v.fans:(v.story?(Math.abs(v.speed)>1?1.05:0):3.4)+v.generator*5),0,v.capacity);
   const f=v.boost?v.force:0,torque=v.boost?v.torque:0;
   const grade=slope(s)*Math.cos(v.yaw);
   const acceleration=((4900+v.gas*530)*gas*(gas*v.speed<0?2.45:1)+f)/v.mass-grade*9.81;
   const drag=.0056*v.speed**2+.4+(rough?1.7+.013*v.speed**2:0)+(brake?16:0);
   v.speed+=acceleration*h;
-  v.speed=clamp(Math.sign(v.speed)*Math.max(0,Math.abs(v.speed)-drag*h),-9,41);
+  const limit=v.story?(v.boost?24:17):41;
+  const top=v.speed>limit?Math.max(limit,v.speed-h*3.7):limit;
+  v.speed=clamp(Math.sign(v.speed)*Math.max(0,Math.abs(v.speed)-drag*h),-9,top);
   // A mild correction near a bend keeps the steering usable on a small screen.
   const look=clamp(v.speed*.69,7,23);
   const target=Math.atan2(v.x-mid(s+look),look);

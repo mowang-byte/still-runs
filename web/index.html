@@ -107,6 +107,37 @@ h1{font-size:min(8.8vh,18vw);line-height:1}.route{font-size:14px;gap:10px}#poste
 @media(max-width:380px) and (orientation:portrait){#boost:not(:disabled){padding:0 8px 0 30px;background-position:3px center;background-size:23px}}
 @media(max-width:1000px){#goal{top:calc(max(12px,env(safe-area-inset-top)) + 76px);font-size:13px}}
 @media(orientation:portrait){#goal{left:10px;top:calc(max(12px,env(safe-area-inset-top)) + 77px)}}
+#fridge{display:flex;align-items:center;gap:8px;color:#a8f5ff;font-size:14px;padding-top:6px}
+#fridge span{width:79px}#heat{flex:1;background:#476365;height:7px;min-width:47px}
+#heat i{display:block;background:#73ecfa;height:100%;transform-origin:left}
+#cool{border:2px solid #a4fcff;background:#176187;font-size:16px;padding:0 11px;min-height:48px}
+#cool.ready{background:#007b9b;box-shadow:0 0 14px #59dbff99}
+#cool:disabled{background:#344e5c;color:#98b7c8}
+#toll{position:absolute;bottom:var(--b);width:min(680px,96vw);left:50%;transform:translateX(-50%);border-radius:13px;background:#081f27f2;z-index:4;text-align:center;padding:12px}
+#toll strong{color:var(--yellow);font-size:18px}#toll div{display:flex;justify-content:center;gap:8px;margin-top:10px}
+#toll button{flex:1;padding:7px 5px;background:#265257;line-height:1.45;font-size:15px}#toll button:last-child{background:#9e4130}
+#toll button:disabled{opacity:.55}#toll em{font-size:13px;color:#f5e4be;font-style:normal;display:block}
+#toll p{margin:7px 0;color:var(--mint);font-size:14px}
+#goal{top:calc(max(12px,env(safe-area-inset-top)) + 108px)}
+#toast{font-size:15px;max-width:36vw}
+#forecast{font-size:14px;display:block;color:var(--mint);margin-top:4px}
+body[data-state=drive] #toast{max-width:min(340px,30vw);left:47%}
+@media(max-width:1000px){#goal{top:calc(max(12px,env(safe-area-inset-top)) + 102px)}#order{font-size:14px}#toast{font-size:14px}}
+@media(orientation:landscape) and (max-width:780px){
+  body[data-state=drive] #toast{max-width:28vw;left:46%;padding:6px}
+  #order{min-width:150px}#utils{gap:3px;right:8px}#utils button{font-size:14px;min-width:38px;padding:0 7px}
+  #drive button{font-size:15px;min-height:42px}
+}
+@media(orientation:portrait){
+  #goal{top:calc(max(12px,env(safe-area-inset-top)) + 102px)}
+  #toast,body[data-state=drive] #toast{left:50%;max-width:94vw;top:calc(env(safe-area-inset-top) + 151px)}
+  #toll{bottom:calc(var(--b) + 16px)}#toll button{font-size:14px}
+  #toll strong{font-size:16px}#toll div{gap:5px}#toll{padding:10px 7px}
+  #order{max-width:none;min-width:140px}#drive{gap:6px}#drive button{padding-left:8px;padding-right:8px}
+  #drive #boost:not(:disabled){padding-left:30px;background-position:4px center;background-size:23px}
+  #fridge{font-size:13px}
+}
+@media(orientation:landscape) and (max-height:440px){#toll{padding:8px}#toll p{margin:2px}#toll div{margin-top:5px}#toll button{padding:4px}}
 </style>
 </head>
 <body>
@@ -114,12 +145,12 @@ h1{font-size:min(8.8vh,18vw);line-height:1}.route{font-size:14px;gap:10px}#poste
 <div id="menu"><div id="poster">
 <div class="route">77 号公路</div>
 <h1>这破车<b>还能开</b></h1><div class="en">STILL RUNS</div>
-<p>拆个风扇焊上车，把冰送到山顶。</p>
-<button id="start" class="primary">开始送货</button></div>
-<div id="best">废弃加油站　·　单人试驾</div></div>
+<p>这单只送一箱冰。<br>要是听见它敲门，别敲回去。</p>
+<button id="start" class="primary">接下这单</button></div>
+<div id="best">第一章　·　别把它吵醒</div></div>
 <div id="playing" hidden>
 <div id="boostFx" hidden></div>
-<div id="order"><span id="job"></span><div id="stats"></div><div class="track"><i id="progress"></i></div></div>
+<div id="order"><span id="job"></span><div id="stats"></div><div class="track"><i id="progress"></i></div><div id="fridge"><span id="agitation"></span><div id="heat"><i id="level"></i></div></div></div>
 <div id="toast" hidden></div><div id="goal"></div>
 <div id="marker" hidden></div>
 <div id="reticle"></div>
@@ -127,13 +158,16 @@ h1{font-size:min(8.8vh,18vw);line-height:1}.route{font-size:14px;gap:10px}#poste
 <div id="prompt"></div>
 <div id="walk"><div><button id="rotate" hidden>转向</button><button id="drop" hidden>放下</button><button id="enter">上车</button></div>
 <button id="use" class="round main">拿取</button></div>
-<div id="drive" hidden><div><button id="boost">助推</button><button id="brake">刹车</button></div><button class="pedal" id="gas">油门</button></div>
+<div id="drive" hidden><div><button id="cool">制冷</button><button id="boost">助推</button><button id="brake">刹车</button></div><button class="pedal" id="gas">油门</button></div>
 <div id="speed" hidden><b id="kph">0</b>km/h<small id="battery"></small><div class="track"><i id="energy"></i></div></div></div>
 <div id="utils">
 <button id="exitCar" hidden>下车</button><button id="reset" hidden>扶正</button>
 <button id="mute" aria-label="音效"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id="wave" d="M16 9q3 3 0 6 M19 5q7 7 0 14"/></svg></button>
 <button id="fullscreen" aria-label="全屏"><svg viewBox="0 0 24 24"><path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/></svg></button>
 <button id="pause" hidden aria-label="暂停"><svg viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14M16 5v14"/></svg></button></div>
+<section id="toll" hidden><strong>收费站张开了嘴。「带吃的了吗？」</strong>
+<p id="balance"></p>
+<div><button id="payPower">交 45 电<em>保住零件</em></button><button id="payPart"><span id="trade"></span><em>喂给收费站</em></button><button id="feed">吃掉收费站<em>掀盖 · 躁动 +27</em></button></div></section>
 <div id="veil" hidden><section class="card">
 <div class="route">77 号公路</div>
 <h2 id="result"></h2><div id="details"></div>

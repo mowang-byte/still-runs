@@ -1,8 +1,10 @@
 import * as T from 'three';
 import {D,V,Y,cam,world,car,pieces,wheels,barriers,coins,build,resetRoute,render,resize,point,mid,hill,slope,course,clamp} from './view.js';
 import {fresh,load,physics,rescue} from './drive.js';
-const missions=['捡齐 6 枚零件','货物完好 ≥ 80%','限时 25 秒送达'];
-function achieved(){return [v.pickup>=6,v.health>=80,v.timer<=25][order]}
+import {consignment,advance,impact,cool,offer,pay,STOP} from './cargo.js';
+import {makeVisitor} from './visitor.js';
+import {makeFoley} from './noise.js';
+let c,visitor,foley,camYaw=0,camGrade=0,heartbeat=0,decisionTime=0,storyUntil=0;
 
 const $=s=>document.getElementById(s),text=(id,t)=>{if($(id).textContent!==t)$(id).textContent=t},show=(id,yes)=>$(id).hidden=!yes;
 const touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;
@@ -14,12 +16,17 @@ let yaw=0,pitch=0,hero=V(),stick=[0,0],lookId=null,time=0,t0=0,toastUntil=0,best
 let audio,volume,motor,rumble,muted=false,rotation=0;
 let heldOutline,fanArrow;
 const vanBox=new T.Box3(V(-1.07,.14,-2.26),V(1.07,2.35,2.26));
-function note(t,d=2.15){text('toast',t);show('toast',true);toastUntil=time+d}
+function note(t,d=2.15,priority=false){
+  if(!priority&&time<storyUntil)return;
+  text('toast',t);show('toast',true);toastUntil=time+d;
+  if(priority)storyUntil=toastUntil;
+}
 function sound(){
   if(muted)return;
   try{
     if(!audio){
       audio=new AudioContext();volume=audio.createGain();volume.connect(audio.destination);
+      foley=makeFoley(audio,volume);
       rumble=audio.createGain();rumble.gain.value=0;rumble.connect(volume);
       motor=audio.createOscillator();motor.type='triangle';motor.frequency.value=55;
       motor.connect(rumble);motor.start();
@@ -40,6 +47,9 @@ function setMode(to){
   const walking=to==='walk',driving=to==='drive',play=walking||driving;
   show('menu',to==='menu');show('playing',play);show('utils',play||to==='menu');
   show('veil',to==='pause'||to==='done');
+  show('toll',to==='toll');
+  if(to==='pause'||to==='menu')foley?.quiet();else foley?.resume();
+  storyUntil=0;
   for(const id of ['speed','drive','reset','exitCar'])show(id,driving);
   for(const id of ['reticle','walk','prompt'])show(id,walking);
   show('marker',false);show('pause',play);show('boostFx',false);
@@ -53,21 +63,24 @@ function release(){
   $('nub').style.transform='';document.querySelectorAll('.down').forEach(el=>el.classList.remove('down'));
 }
 function newTrip(home=false){
-  v=fresh();held=null;focus=null;snap=null;
-  if(heldOutline){heldOutline.removeFromParent();heldOutline=null}
+  v=fresh();v.story=true;c=consignment();visitor.reset();heartbeat=0;decisionTime=0;debt=0;
+  releaseHeld();
   if(fanArrow)fanArrow.visible=false;
   for(const p of pieces){
     p.fixed=p.kind==='ice';p.angle=0;p.pos=p.start.clone();p.velocity=null;
+    p.node.visible=true;p.spent=false;
     (p.fixed?car:world).add(p.node);p.node.position.copy(p.start);p.node.rotation.set(0,0,0);
   }
   const ice=byKind('ice');ice.pos.y=2.86;ice.node.position.copy(ice.pos);
   resetRoute(order);load(v,pieces);moveCar();
-  text('goal','加奖 120 · '+missions[order]);
+  for(const bit of coins)bit.visible=false;
+  text('goal','装风扇能加速，装电池能多制冷');
   hero.set(1.25,1.62,5.82);yaw=-.09;pitch=-.171;
-  text('job','运单 0'+(order+1)+'  ·  '+['送冰上山','施工绕行','峡谷急送'][order]);
+  text('job','01 · 别把它吵醒');
   setMode(home?'menu':'walk');walkView();
-  if(!home)note(touch?'点右边的风扇，再点车尾焊接':'点击风扇，再点车尾焊接。按 F 可直接上车',3);
+  if(!home)note('右边风扇，左边电池。点零件再点车身。',3);
   if(best)text('best','最快 '+best.toFixed(1)+' 秒   ·   最高单 '+record);
+  if(!home)target();
 }
 function moveCar(){
   car.position.set(v.x,hill(v.s)+.04+v.impact*.24,-v.s);
@@ -84,7 +97,7 @@ function walkView(){
 }
 function titleView(){
   const portrait=cam.aspect<.91;
-  const angle=(portrait?.49:.655)+Math.sin(time*.26)*.074;
+  const angle=portrait?.49:.655;
   const r=portrait?9.62:7.3;
   cam.position.set(r*Math.sin(angle),portrait?2.94:2.11,r*Math.cos(angle));
   cam.lookAt(portrait?V(.18,2.64,.8):V(-1.39,1.44,1.16));
@@ -93,14 +106,18 @@ function titleView(){
 }
 function driveView(dt,instant=false){
   const wide=cam.aspect>1.1;
-  const grade=slope(v.s)*Math.cos(v.yaw);
-  const offset=V(0,(wide?3.82:4.65)-grade*4.9,(wide?8.55:9.62)+Math.abs(v.speed)*.025).applyAxisAngle(Y,v.yaw);
-  const pos=car.position.clone().add(offset);
-  pos.y=Math.max(pos.y,hill(-pos.z)+1.35);
-  cam.position.lerp(pos,instant?1:1-Math.exp(-dt*9.2));
-  const goal=V(0,1.23+grade*5.8,-(wide?5.3:6.8)).applyAxisAngle(Y,v.yaw).add(car.position);
-  cam.lookAt(goal);cam.rotateZ(v.roll*.13);
-  cam.fov+=((wide?63:73)+Math.abs(v.speed)*.27+(v.boost?8:0)-cam.fov)*(instant?1:1-Math.exp(-dt*7));
+  // Follow the road tangent, independent of suspension, steering corrections and acceleration.
+  const tangent=Math.atan2(mid(v.s-5)-mid(v.s+14),19);
+  const angle=tangent+clamp(Math.atan2(Math.sin(v.yaw-tangent),Math.cos(v.yaw-tangent)),-.65,.65)*.38;
+  const grade=(hill(v.s+11)-hill(v.s-7))/18;
+  camYaw+=(angle-camYaw)*(instant?1:1-Math.exp(-dt*4.8));
+  camGrade+=(grade-camGrade)*(instant?1:1-Math.exp(-dt*4.6));
+  const base=V(v.x,hill(v.s)+.04,-v.s);
+  const offset=V(0,(wide?4.18:4.8)-camGrade*5.8,wide?9.55:10.35).applyAxisAngle(Y,camYaw);
+  cam.position.copy(base).add(offset);
+  const goal=V(0,1.46+camGrade*4.95,-(wide?5.55:6.8)).applyAxisAngle(Y,camYaw).add(base);
+  cam.lookAt(goal);
+  cam.fov=wide?65:73;
   cam.updateProjectionMatrix();
 }
 function closeToCar(){
@@ -115,7 +132,7 @@ function pointAt(x=innerWidth*.5,y=innerHeight*.5){
   if(dist>4.85)hit=null;
   let nearest=Infinity,pick=null;
   if(!held)for(const p of pieces){
-    if(p.kind==='ice')continue;
+    if(p.kind==='ice'||p.spent)continue;
     const pos=p.node.getWorldPosition(V()),offset=pos.clone().sub(cam.position),len=offset.length(),depth=offset.dot(ray.ray.direction);
     if(len>4.95||depth<.05||depth>dist+.55)continue;
     const miss=ray.ray.distanceToPoint(pos);
@@ -159,7 +176,7 @@ function weld(at){
   const p=held;
   car.add(p.node);p.pos=at.pos.clone();p.node.position.copy(p.pos);p.node.rotation.set(0,p.angle,0);
   p.fixed=true;releaseHeld();load(v,pieces);moveCar();
-  fx(174,68,.23,.15,'sawtooth');vibrate(25);
+  foley?.weld();vibrate(20);
   note(p.kind==='fan'?'风扇已接电，可以上车了':'已焊接 '+p.name+' · 载重 '+(v.mass-1110)+' kg');
 }
 function drop(toss=false){
@@ -218,7 +235,7 @@ function interact(x,y){
     }else weld(snapHere);
   }else if(pick)take(pick);
   else if(x===undefined){
-    const p=pieces.filter(o=>o.kind!=='ice'&&o.node.getWorldPosition(V()).distanceTo(hero)<4.4)
+    const p=pieces.filter(o=>!o.spent&&o.kind!=='ice'&&o.node.getWorldPosition(V()).distanceTo(hero)<4.4)
         .sort((a,b)=>a.node.getWorldPosition(V()).distanceTo(hero)-b.node.getWorldPosition(V()).distanceTo(hero))[0];
     if(p)take(p);else note('靠近零件再拿取');
   }
@@ -234,8 +251,8 @@ function enter(){
   if(held){note('先装好零件，或者放下');return}
   if(!closeToCar()){note('靠近面包车再上车');return}
   setMode('drive');driveView(.1,true);fx(90,264,.33,.13,'triangle');
-  $('boost').disabled=!v.fans;text('boost',v.fans?'助推':'无风扇');
-  note(v.fans?'按住油门发车，助推也能加速':'按住油门送货，躲开橙色路障',2.5);
+  updateBoost();
+  note(v.moving?'继续送货，注意箱子里的动静':'按住油门。躁动满了，它就会醒。',2.5);
 }
 function walk(dt){
   const f=(+keys.has('KeyW')-keys.has('KeyS'))-stick[1],side=+keys.has('KeyD')-keys.has('KeyA')+stick[0];
@@ -256,6 +273,7 @@ function walk(dt){
 }
 function pressed(name){return toggles.has(name)}
 function drive(dt){
+  if(decisionTime>0){decisionTime-=dt;return}
   let gas=+!!(pressed('gas')||keys.has('KeyW')||keys.has('ArrowUp'));
   const boost=pressed('boost')||keys.has('Space');
   const brake=pressed('brake')||keys.has('ShiftLeft');
@@ -263,7 +281,9 @@ function drive(dt){
   if(boost&&!gas)gas=1;
   if(brake)gas=0;
   const turn=clamp(-stick[0]+(+!!(keys.has('KeyA')||keys.has('ArrowLeft')))-(+!!(keys.has('KeyD')||keys.has('ArrowRight'))),-1,1);
-  physics(v,dt,gas,turn,boost,brake,D.walls,true);
+  physics(v,dt,gas,turn,boost&&!brake,brake,D.walls,true);
+  if(v.moving){v.timer+=dt;advance(c,v,dt)}
+  if(!c.choice&&v.s>=STOP){stopAtToll();return}
   moveCar();
   for(const n of barriers){
     if(!n.visible||n.userData.hit)continue;
@@ -272,42 +292,131 @@ function drive(dt){
       n.userData.hit=.01;n.userData.side=d.x<0?1:-1;
       const loss=Math.max(1,(Math.abs(v.speed)>13?16:9)-5*v.armor);
       v.health=Math.max(0,v.health-loss);v.speed*=.65;v.impact=1;
-      fx(108,34,.39,.25,'sawtooth');vibrate(52);note('撞飞路障！货损 +'+loss+'%',1.2);
+      impact(c,loss);foley?.wreck();vibrate(29);note('别颠！它被撞醒了一点',1.2);
     }
   }
-  for(const n of coins)if(n.visible&&Math.hypot(n.position.x-v.x,n.position.z+v.s)<1.61){
-    n.visible=false;v.pickup++;fx(950,1510,.18);note('零件 +15',.6);
+  for(const n of visitor.cells)if(n.visible&&Math.hypot(n.position.x-v.x,n.position.z+v.s)<1.75){
+    n.visible=false;v.pickup++;v.charge=Math.min(v.capacity,v.charge+35);fx(950,1510,.18);note('捡到电池，补充 35 电',1.3);
   }
   if(v.boost)for(const p of pieces)if(p.fixed&&p.rotor)p.rotor.rotation.z+=dt*31;
-  if(v.s>=345&&Math.abs(v.x-mid(v.s))<6.3)finish();
+  story();
+  if(c.heat>=100||v.health<=0)finish(false);
+  else if(v.s>=345&&Math.abs(v.x-mid(v.s))<6.3)finish(true);
   else if(v.s>347){rescue(v);note('从绿色拱门中间交货')}
 }
-function finish(){
-  v.score=Math.floor(240+v.health*3+v.pickup*15+v.bonus+Math.max(0,66-v.timer)*5)+(achieved()?120:0);
+function updateBoost(){
+  $('boost').disabled=!v.fans;text('boost',v.fans?'助推':'无风扇');
+}
+function story(){
+  const beats=[
+    [27,'咚、咚。声音从车顶的冰箱里传来。'],
+    [61,'箱子：「师傅，前面那个收费站……你吃吗？」'],
+    [96,'调度：「别答话！按制冷让它睡回去。」'],
+    [149,c.choice==='meal'?'箱子：「谢谢款待。下一个是你吗？」':'调度：「看到蓝色电池就捡，别让它醒。」'],
+    [222,'箱子：「前面有电池。别捡，求你了。」'],
+    [301,'调度：「冲过绿门，千万别回头！」']
+  ];
+  if(c.nextLine<beats.length&&v.s>=beats[c.nextLine][0]){
+    const i=c.nextLine++;
+    if(i===0||i===1||i===4){foley?.knock(i!==0);c.opened=.85}
+    else foley?.radio();
+    note(beats[i][1],1.98,true);
+  }
+  if(c.heat>65&&time>=heartbeat){
+    heartbeat=time+(c.heat>83?.62:1.16);
+    foley?.heartbeat();
+    if(c.heat>82&&time>storyUntil){foley?.knock(true);note('箱盖顶开了！快按制冷',1.4,true)}
+  }
+}
+function stopAtToll(){
+  v.s=STOP;v.speed=0;v.steer=v.yawRate=v.slide=v.impact=0;
+  v.boost=false;moveCar();
+  if(c.heat>=100){finish(false);return}
+  setMode('toll');foley?.knock(true);
+  const item=offer(pieces);
+  text('trade',item?'拆下'+item.name:'没装零件');
+  $('payPart').disabled=!item;
+  $('payPower').disabled=v.charge<45;
+  text('balance','电量 '+Math.floor(v.charge)+'　·　躁动 '+Math.ceil(c.heat)+'%　·　'+(c.heat>=73?'掀盖会惊醒它！':'选一种过路费'));
+}
+function bargain(choice){
+  if(mode!=='toll')return;
+  const item=offer(pieces);
+  if(!pay(c,v,choice,item))return;
+  if(c.stolen){
+    item.spent=true;item.node.visible=false;item.node.removeFromParent();load(v,pieces);
+  }
+  setMode('drive');updateBoost();
+  if(choice==='meal'||c.stolen)foley?.bite();else foley?.radio();
+  if(c.heat>=100){finish(false);return}
+  decisionTime=choice==='meal'?1.38:.85;
+  v.speed=6;v.yaw=course(v.s);
+  note(choice==='meal'?'它吞了收费站！按住油门继续':c.stolen?'它嚼碎了'+c.stolen+'。按油门继续':'扣除 45 电，按油门继续',2.4,true);
+}
+function refrigerate(){
+  if(mode!=='drive')return;
+  const warning=cool(c,v);
+  if(warning){note(warning,1.22,true);return}
+  foley?.frost();note('制冷中，箱子安静了下来',1.28);
+}
+function getaway(dt){
+  const old=c.escape;c.escape+=dt;
+  if(old<.76&&c.escape>=.76){
+    fx(259,248,.34,.08,'square'); fx(325,314,.33,.045,'square');
+  }
+  const dist=7.6*Math.max(0,c.escape-.91)**2;
+  const s=v.s+dist;
+  car.position.set(mid(s)+(v.x-mid(v.s))*Math.exp(-dist*.21),hill(s)+.04,-s);
+  car.rotation.set(Math.atan(slope(s)),course(s),0,'YXZ');
+  for(const {wheel,side} of wheels)wheel.rotation.x=(v.spin-dist/.41)*side;
+  if(c.escape>=2.48)setMode('done');
+}
+function finish(ok){
+  setMode('done');v.won=ok;v.boost=false;
+  if(!ok){
+    if(held)drop();
+    setMode('escape');c.escape=0;
+    if(foley)foley.bite();vibrate(30);
+    driveView(.1,true);
+    text('result',v.health<=0?'箱子散架了':'它醒了。你下车了。');
+    text('details','它把你请下车，系好安全带，自己开走了。\n离收货站还有 '+Math.max(0,Math.ceil(345-v.s))+' 米。\n'+(v.health<=0?'装木板或轮胎，减轻撞击。':v.charge<25?'下一趟带上左边的电池，少用助推。':'听见心跳就按制冷，别等它开口。'));
+    text('continue','重跑本单');show('retry',false);return;
+  }
+  v.score=Math.floor(240+v.health*3+v.bonus+Math.max(0,66-v.timer)*5+100-c.heat);
   record=Math.max(record,v.score);best=best?Math.min(best,v.timer):v.timer;total+=v.score;
-  try{localStorage.setItem('sr-road77',JSON.stringify({best,record}))}catch{}
-  setMode('done');fx(268,870,.4);vibrate(35);
-  text('result',(v.health>60?'冰块签收！':'签收了一箱冰水')+'  +'+v.score);
-  text('details','用时 '+v.timer.toFixed(1)+' 秒　货物完好 '+v.health+'%\n运费与货况 '+(240+v.health*3)+'　时效奖 '+Math.floor(Math.max(0,66-v.timer)*5)+'\n零件 +'+v.pickup*15+'　顺路捎货 +'+v.bonus+'\n本轮累计 '+total+'　最高单 '+record);
-  $('details').textContent+='\n'+missions[order]+(achieved()?'  +120':'  ·  未达成');
-  text('continue','下一单');
+  try{localStorage.setItem('sr-road77-ice',JSON.stringify({best,record}))}catch{}
+  fx(268,870,.4);foley?.knock();vibrate(25);
+  text('result',c.choice==='meal'?'签收了一座收费站':c.stolen?'零件失踪案':'您的冰已签收');
+  text('details',(c.choice==='meal'?'箱子打了个嗝，吐出一张过路费发票。\n抬头写着「下一辆车」。':c.stolen?'收货员打开箱子。里面只有一只'+c.stolen+'。\n它还在小声说「欢迎下次光临」。':'收货员看了看你，又看了看箱子。\n「奇怪，今天怎么来了两个司机？」')+'\n用时 '+v.timer.toFixed(1)+' 秒　制冷 '+c.coolCount+' 次　收入 '+v.score);
+  text('continue','再接一单');show('retry',true);
 }
 function pause(){
   if(mode==='pause'){setMode(prev);return}
   if(!['walk','drive'].includes(mode))return;
   prev=mode;setMode('pause');text('result','路边歇一会');
-  text('details',touch?'左手控制移动或转向，右手拖动看车。\n点零件拿取，再点车身安装，点已装零件可拆下。\n按住油门发车，助推耗电，松开会自动回电。\n捡金色零件，躲开施工牌，穿过绿色拱门。':'拖动鼠标看车，点击拿取或安装，Q 转向，F 上下车。\nWASD 驾驶，Shift 刹车，空格助推，R 扶正。\n捡金色零件，躲开施工牌，穿过绿色拱门。');
+text('details',(touch?'点零件再点车身安装，左手转向，右手踩油门。':'点击零件和车身改装。F 上车，WASD 驾驶，空格助推。')+'\n每次制冷耗 25 电，降低 39 躁动。躁动满格就会醒。\n助推也耗电。沿路捡蓝色电池，每枚补 35 电。\n到收费站时选一种代价，设法撑到绿门。');
+  show('retry',true);
   text('continue','继续');
 }
 function hud(){
   if(mode!=='walk'&&mode!=='drive')return;
   if(time>toastUntil)show('toast',false);
-  show('goal',mode==='drive'||(time>toastUntil&&!held));
-  text('job','0'+(order+1)+' · '+['送冰上山','施工绕行','峡谷急送'][order]+'  '+v.timer.toFixed(1)+'s');
-  text('stats','货物 '+v.health+'% · '+Math.max(0,Math.round(345-v.s))+'m · '+v.pickup+'枚');
+show('goal',mode==='drive'||(time>toastUntil&&!held));
+  const alarm=c.heat>65;
+  const hint=mode==='walk'?'风扇加速 · 电池增加储电量':!v.moving?'制冷与助推共用电池':alarm?'快制冷！躁动满格就会醒':v.charge<25?'去路边捡蓝色电池':c.choice?'趁它没醒，穿过绿门':'制冷 −25 电 · 蓝电池 +35 电';
+  text('goal',mode==='walk'&&v.moving?'它还在醒来，快回车上制冷！':hint);$('goal').style.color=alarm?'#ff9877':'';
+  text('job','01 · 别把它吵醒');
+  text('stats','余 '+Math.max(0,Math.round(345-v.s))+' m  ·  箱体 '+v.health+'%');
+  text('agitation','躁动 '+Math.floor(c.heat)+'%');
+  $('level').style.transform='scaleX('+c.heat/100+')';
+  $('level').style.background=alarm?'#ff623e':'#73ecfa';
+  $('fridge').style.color=alarm?'#ff9877':'';
+  text('cool',c.delay>0?'回气 '+Math.ceil(c.delay)+'s':'制冷');
+  $('cool').disabled=c.delay>0;
+  $('cool').classList.toggle('ready',alarm&&c.delay<=0);
   $('progress').style.transform='scaleX('+clamp(v.s/345,0,1)+')';
   text('kph',Math.round(Math.abs(v.speed)*3.6)+'');
-  text('battery',v.fans?'电 '+Math.floor(v.charge):'无风扇');
+  text('battery','电 '+Math.floor(v.charge));
   $('energy').style.transform='scaleX('+v.charge/v.capacity+')';
   show('boostFx',mode==='drive'&&v.boost);
   if(rumble&&mode==='drive'){
@@ -322,7 +431,11 @@ function inputs(){
   $('rotate').onclick=()=>{if(held){held.angle+=Math.PI/4;note('旋转到 '+(Math.round(held.angle*180/Math.PI)%360)+'°',1)}};
   $('drop').onclick=()=>drop();
   $('pause').onclick=pause;
-  $('continue').onclick=()=>{if(mode==='done'){order=(order+1)%3;newTrip()}else pause()};
+  $('continue').onclick=()=>{if(mode==='done'){if(v.won)order=(order+1)%3;newTrip()}else pause()};
+  $('cool').onclick=refrigerate;
+  $('payPart').onclick=()=>bargain('part');
+  $('payPower').onclick=()=>bargain('power');
+  $('feed').onclick=()=>bargain('meal');
   $('retry').onclick=()=>newTrip();
   $('home').onclick=()=>{order=0;newTrip(true)};
   $('reset').onclick=()=>{rescue(v);moveCar();driveView(.1,true);note('已扶正，回到公路中央')};
@@ -375,6 +488,7 @@ function inputs(){
       if(k==='KeyG')drop(true);
     }
     if(k==='KeyF')enter();
+    if(k==='KeyC')refrigerate();
     if(k==='KeyR'&&mode==='drive')$('reset').click();
     if(k==='Space')e.preventDefault();
   });
@@ -389,20 +503,29 @@ function frame(now){
   if(mode!=='pause'&&mode!=='done'){
     time+=dt;
     if(mode==='menu')titleView();
-    if(mode==='walk')walk(dt);
+    if(mode==='walk'){
+      walk(dt);
+      if(v.moving){
+        advance(c,v,dt);v.timer+=dt;
+        if(c.heat>=100)finish(false);
+      }
+    }
     if(mode==='drive'){
       debt+=dt;
       while(debt>=1/60&&mode==='drive'){debt-=1/60;drive(1/60)}
-      driveView(dt);
+      if(mode==='drive')driveView(dt);
     }
-    if(v.moving&&mode!=='done')v.timer+=dt;
+    if(mode==='toll')driveView(dt);
+    if(mode==='escape')getaway(dt);
+    visitor.tick(c,v,mode,dt,time);
     hud();render(dt,time);
   }else if(canvas.width===0)resize();
   requestAnimationFrame(frame);
 }
 async function main(){
-  try{const data=JSON.parse(localStorage.getItem('sr-road77')||'{}');best=data.best||0;record=data.record||0}catch{}
+  try{const data=JSON.parse(localStorage.getItem('sr-road77-ice')||'{}');best=data.best||0;record=data.record||0}catch{}
   await build();fanArrow=new T.ArrowHelper(V(0,0,1),V(),1.04,0x22ff92,.34,.22);
+  visitor=makeVisitor(byKind('ice').node);
   world.add(fanArrow);inputs();newTrip(true);titleView();render(0,0);show('boot',false);requestAnimationFrame(frame);
 }
 main().catch(err=>{console.error(err);text('boot','车辆加载失败，请在支持 WebGL 2 的系统浏览器中打开。')});
