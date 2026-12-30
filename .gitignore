@@ -6,3 +6,5 @@ build/
 *.exe
 *.pck
 export_credentials.cfg
+node_modules/
+web/dist/

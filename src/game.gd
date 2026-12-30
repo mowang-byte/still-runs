@@ -381,13 +381,19 @@ func drive_cam(dt):
 func key(k):return Input.is_physical_key_pressed(k)
 func axis(pos,neg):return float(key(pos))-float(key(neg))
 
-func drive(dt):
+func drive(dt,controls=[]):
 	var throttle=axis(KEY_W,KEY_S)+axis(KEY_UP,KEY_DOWN)
 	var steering=axis(KEY_A,KEY_D)+axis(KEY_LEFT,KEY_RIGHT)
 	var boosting=key(KEY_SPACE)
+	var brake=key(KEY_SHIFT)
+	if not controls.is_empty():
+		throttle=controls[0]
+		steering=controls[1]
+		boosting=controls[2]
+		brake=controls[3]
 	if not begun and (throttle!=0 or boosting):begun=true
 	if not begun:throttle=0
-	van.tick(dt,clampf(throttle,-1,1),clampf(steering,-1,1),boosting,key(KEY_SHIFT))
+	van.tick(dt,clampf(throttle,-1,1),clampf(steering,-1,1),boosting,brake)
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		camera_orbit=lerp_angle(camera_orbit,0,dt*7)
 	drive_cam(dt)

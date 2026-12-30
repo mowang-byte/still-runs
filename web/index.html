@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#153338">
+<title>这破车还能开 · 77 号公路</title>
+<style>
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:none}
+:root{--dark:#10282c;--paper:#fff5d9;--yellow:#ffbf2d;--mint:#73efc9;--ink:#12272dec;--pad:max(18px,env(safe-area-inset-left),env(safe-area-inset-right));--b:max(14px,env(safe-area-inset-bottom))}
+html,body{height:100%;width:100%;overflow:hidden;margin:0;background:var(--dark);color:var(--paper);font-family:"Microsoft Yahei","PingFang SC",system-ui,sans-serif;font-weight:700}
+#game{position:absolute;inset:0;width:100%;height:100%;display:block}
+#boot,#menu,#playing,#veil{position:absolute;inset:0}
+#playing{pointer-events:none}#playing button,#stick{pointer-events:auto}button{cursor:pointer;border:0;color:var(--paper);font:inherit;background:var(--ink);font-size:16px;min-height:46px;padding:0 18px;border-radius:10px}
+button:active,button.down{transform:scale(.955);filter:brightness(1.2)}button:focus-visible{outline:3px solid white}
+[hidden]{display:none!important}
+#boot{display:grid;place-items:center;z-index:9;background:#132e32;text-align:center;padding:25px}
+#menu{display:flex;align-items:center;padding-left:max(6vw,var(--pad));background:linear-gradient(90deg,#04191fe6,#05191e91 29%,transparent 62%)}
+#poster{position:relative;z-index:1}
+.route{display:flex;align-items:center;gap:13px;color:var(--yellow);letter-spacing:2px;font-size:clamp(14px,2.1vh,19px)}
+.route:before{content:"";display:block;transform:skew(-25deg);background:repeating-linear-gradient(90deg,currentColor 0 8px,transparent 8px 13px);width:61px;height:12px}
+h1{font-size:min(11.7vh,10vw,122px);letter-spacing:-.05em;line-height:1;margin:.22em 0 .12em;font-weight:1000;transform:skew(-6deg);text-shadow:.04em .055em #11282d;-webkit-text-stroke:.022em currentColor}
+h1 b{color:var(--yellow);display:block;margin-top:.04em;font-weight:1000}
+.en{font-size:clamp(14px,2.4vh,20px);letter-spacing:.39em;font-style:italic}
+#poster p{font-size:clamp(16px,2.6vh,24px);line-height:1.55;margin:3.8vh 0;color:var(--paper);text-shadow:0 2px 4px #152321}
+.primary{background:var(--yellow);color:#102529;box-shadow:0 4px 0 #b8680b;min-height:51px;padding:0 30px;font-size:19px;font-weight:900}
+#start{font-size:clamp(20px,3.6vh,30px);min-height:clamp(52px,8vh,76px);min-width:clamp(202px,20vw,280px);transform:skew(-6deg)}
+#best{font-size:14px;position:absolute;bottom:var(--b);text-shadow:0 2px 3px #000}
+#utils{position:absolute;right:var(--pad);top:max(12px,env(safe-area-inset-top));display:flex;gap:8px;align-items:center}
+#utils button{height:46px;min-width:46px;padding:0 12px;font-size:15px;border:1px solid #ffffff2b}
+button svg{width:23px;height:23px;display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#order{position:absolute;top:max(12px,env(safe-area-inset-top));left:var(--pad);background:var(--ink);padding:10px 15px 11px;border-left:5px solid var(--yellow);border-radius:3px 10px 10px 3px;min-width:225px;font-size:16px}
+#stats{color:var(--mint);font-size:14px;margin-top:4px;font-variant-numeric:tabular-nums}
+.track{margin-top:7px;height:4px;background:#506567;overflow:hidden;border-radius:3px}
+.track i{display:block;width:100%;height:100%;transform-origin:left;background:var(--yellow)}
+#toast,#prompt,#marker{position:absolute;left:50%;transform:translateX(-50%);background:var(--ink);border-radius:8px;color:var(--yellow);padding:8px 14px;text-align:center;font-size:15px;max-width:80vw;width:max-content}
+#toast{top:max(12px,env(safe-area-inset-top));font-size:16px;max-width:36vw}
+#marker{color:var(--yellow);background:var(--dark);padding:6px 11px;transform:translate(-50%,-100%);font-size:14px}
+#marker:after{content:"";position:absolute;bottom:-7px;left:calc(50% - 7px);border-top:8px solid var(--dark);border-left:7px solid transparent;border-right:7px solid transparent}
+#prompt{bottom:var(--b);font-size:14px;color:#fff;max-width:min(39vw,690px)}
+#reticle{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:10px;height:10px;border:2px solid #fff;border-radius:100%;box-shadow:0 0 2px 2px #15262c8c}
+#stick{--s:clamp(118px,29vh,172px);position:absolute;bottom:calc(var(--b) + 6px);left:calc(var(--pad) + 10px);width:var(--s);height:var(--s);background:#132e36a3;border:2px solid #fffb;border-radius:100%;display:grid;place-items:center;box-shadow:0 2px 6px #0002}
+#nub{position:absolute;width:43%;height:43%;background:var(--paper);border-radius:100%;box-shadow:0 3px 8px #0007;display:grid;place-items:center;color:var(--dark);font-size:15px}
+#stick:before,#stick:after{content:"";position:absolute;background:#fff8;width:84%;height:1px}#stick:after{transform:rotate(90deg)}#nub{z-index:1}
+#stick.steer{height:calc(var(--s)*.6);width:calc(var(--s)*1.32);border-radius:60px}
+#stick.steer #nub{width:calc(var(--s)*.43);height:calc(var(--s)*.43)}
+#walk,#drive{position:absolute;bottom:calc(var(--b) + 5px);right:var(--pad);display:flex;align-items:flex-end;gap:11px}
+#walk>div,#drive>div{display:flex;gap:10px;flex-direction:column}
+.round{border-radius:50%;width:clamp(73px,19vh,98px);aspect-ratio:1;padding:0;font-size:18px;border:2px solid #fffd;box-shadow:0 3px 10px #10282c39}
+.round.main,.pedal{background:var(--yellow);color:var(--dark);border-color:#ffe39c}
+#gas{border-radius:21px;width:clamp(75px,19vh,105px);height:clamp(106px,27vh,145px);font-size:21px;border:2px solid #ffe39c}
+#boost{background:#138466;border:2px solid #b4ffda;color:white}
+#boost.down{background:#04ab81}#brake{background:#ac3f2d;border:2px solid #ffba93}
+#speed{position:absolute;bottom:var(--b);left:50%;transform:translateX(-50%);background:var(--ink);padding:9px 16px 12px;border-radius:12px;min-width:156px;font-size:14px}
+#speed b{font-size:28px;font-variant-numeric:tabular-nums;font-style:italic;margin-right:5px}#speed small{font-size:14px;color:var(--mint);margin-left:12px}
+#energy{background:var(--mint)}
+#veil{background:#03192192;display:grid;place-items:center;z-index:5;padding:10px}
+.card{border-radius:15px;background:#112b2e;padding:clamp(14px,4vh,36px) clamp(20px,5vw,44px);max-width:min(550px,94vw);box-shadow:0 18px 54px #00191c66}
+.card h2{font-size:clamp(24px,5vh,36px);margin:2vh 0 0;color:var(--yellow)}
+#details{font-size:clamp(15px,2.9vh,18px);line-height:1.8;white-space:pre-line;margin:2vh 0 3vh;font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:9px}.row button{padding:0 18px}.row button:not(.primary){background:#314e50}
+#veil .primary{font-size:17px}
+#boostFx{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 70px #00ffe770}
+@media(max-width:1000px){#toast{top:91px;max-width:62vw;font-size:14px}#prompt{max-width:39vw}#order{min-width:200px;font-size:15px;padding:7px 11px}}
+@media(max-height:460px){#poster p{margin:2.9vh 0 3.5vh}#best{font-size:12px}h1{font-size:13.2vh}.card{max-width:610px}#details{line-height:1.6}#toast{top:83px;padding:6px 12px}}
+@media(orientation:portrait){
+#menu{align-items:flex-start;background:linear-gradient(#03191fca,transparent 51%,transparent 62%,#092229a1);padding:calc(env(safe-area-inset-top) + 30px) 22px}
+h1{font-size:min(8.8vh,18vw);line-height:1}.route{font-size:14px;gap:10px}#poster p{font-size:16px;margin:15px 0;max-width:300px}#start{position:fixed;bottom:calc(var(--b) + 48px);left:22px;right:22px;width:calc(100vw - 44px);transform:none}
+#best{bottom:calc(var(--b) + 8px);font-size:13px}#utils{right:10px;gap:5px;top:max(10px,env(safe-area-inset-top))}
+#utils button{font-size:14px;min-width:42px;padding:0 9px}
+#order{min-width:0;left:10px;top:max(10px,env(safe-area-inset-top));font-size:14px;padding:7px 9px}#stats{font-size:13px}
+#toast{top:calc(env(safe-area-inset-top) + 93px);max-width:92vw}#stick{--s:min(33vw,142px);left:15px}
+#prompt{bottom:calc(var(--b) + 180px);max-width:94vw}#walk,#drive{right:12px;gap:8px}.round{width:19.5vw;max-width:86px;font-size:16px}
+#speed{bottom:calc(var(--b) + 130px);left:14px;transform:none}
+#gas{width:18vw;height:112px}#boost,#brake,#drop,#rotate{padding:0 13px}#stick.steer{width:calc(var(--s)*1.24)}
+#details{font-size:16px}.row button{padding:0 12px}#fullscreen{display:none}.card{max-width:96vw}
+}
+@media(max-width:370px){#order{font-size:13px}#stats{font-size:12px}#utils button{min-width:38px;padding:0 7px}#stick{left:8px}#drive,#walk{right:7px}}
+#gas{white-space:nowrap;padding:0 4px}
+#stick.steer:after{display:none}
+#marker{z-index:0}
+#toast{z-index:1}
+#boost:disabled{background:#374d50;border:1px solid #abc1bc;color:#e5ece4;opacity:.87}
+@media(orientation:landscape) and (max-width:1000px){
+ #toast{top:max(12px,env(safe-area-inset-top));left:calc(50% + 16px);max-width:39vw}
+ body[data-state=drive] #toast{left:calc(50% - 41px);max-width:31vw}
+}
+@media(orientation:portrait){
+ #stats{letter-spacing:-.4px}
+ #order{max-width:calc(100vw - 217px);padding-right:5px}
+ #utils{gap:4px} #utils button{min-width:40px;padding:0 6px}
+ #speed{min-width:148px}
+}
+@media(max-width:380px) and (orientation:portrait){
+ #order{max-width:calc(100vw - 202px)}#utils button{min-width:36px}
+}
+@media(max-width:690px) and (orientation:landscape){
+ #utils{gap:5px;right:10px}#utils button{padding:0 8px;min-width:42px}
+ #order{left:10px;min-width:165px;font-size:14px}#stats{font-size:13px}
+ #prompt{font-size:13px;padding:6px 8px}
+ body[data-state=drive] #toast{max-width:28vw;left:calc(50% - 30px)}
+}
+#goal{position:absolute;top:calc(max(12px,env(safe-area-inset-top)) + 80px);left:var(--pad);color:#ffce58;font-size:14px;background:#11262ac9;border-radius:6px;padding:4px 9px}
+@media(max-width:1000px){#goal{top:calc(max(12px,env(safe-area-inset-top)) + 69px)}}
+@media(orientation:portrait){#goal{top:calc(max(12px,env(safe-area-inset-top)) + 70px);left:10px}#toast{top:calc(env(safe-area-inset-top) + 120px)}}
+#boost:not(:disabled){padding-left:38px;background-image:url("data:image/png;base64,/*SPRITE*/");background-repeat:no-repeat;background-size:26px auto;background-position:7px center}
+@media(max-width:380px) and (orientation:portrait){#boost:not(:disabled){padding:0 8px 0 30px;background-position:3px center;background-size:23px}}
+@media(max-width:1000px){#goal{top:calc(max(12px,env(safe-area-inset-top)) + 76px);font-size:13px}}
+@media(orientation:portrait){#goal{left:10px;top:calc(max(12px,env(safe-area-inset-top)) + 77px)}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="menu"><div id="poster">
+<div class="route">77 号公路</div>
+<h1>这破车<b>还能开</b></h1><div class="en">STILL RUNS</div>
+<p>拆个风扇焊上车，把冰送到山顶。</p>
+<button id="start" class="primary">开始送货</button></div>
+<div id="best">废弃加油站　·　单人试驾</div></div>
+<div id="playing" hidden>
+<div id="boostFx" hidden></div>
+<div id="order"><span id="job"></span><div id="stats"></div><div class="track"><i id="progress"></i></div></div>
+<div id="toast" hidden></div><div id="goal"></div>
+<div id="marker" hidden></div>
+<div id="reticle"></div>
+<div id="stick"><div id="nub">移动</div></div>
+<div id="prompt"></div>
+<div id="walk"><div><button id="rotate" hidden>转向</button><button id="drop" hidden>放下</button><button id="enter">上车</button></div>
+<button id="use" class="round main">拿取</button></div>
+<div id="drive" hidden><div><button id="boost">助推</button><button id="brake">刹车</button></div><button class="pedal" id="gas">油门</button></div>
+<div id="speed" hidden><b id="kph">0</b>km/h<small id="battery"></small><div class="track"><i id="energy"></i></div></div></div>
+<div id="utils">
+<button id="exitCar" hidden>下车</button><button id="reset" hidden>扶正</button>
+<button id="mute" aria-label="音效"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id="wave" d="M16 9q3 3 0 6 M19 5q7 7 0 14"/></svg></button>
+<button id="fullscreen" aria-label="全屏"><svg viewBox="0 0 24 24"><path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/></svg></button>
+<button id="pause" hidden aria-label="暂停"><svg viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14M16 5v14"/></svg></button></div>
+<div id="veil" hidden><section class="card">
+<div class="route">77 号公路</div>
+<h2 id="result"></h2><div id="details"></div>
+<div class="row"><button id="continue" class="primary">继续</button><button id="retry">重跑本单</button><button id="home">首页</button></div></section></div>
+<div id="boot">正在装车…</div>
+<script>/*GAME*/</script></body></html>

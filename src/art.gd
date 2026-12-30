@@ -85,6 +85,7 @@ func solid(p,pos,size):
 	return n
 
 func batch(p):
+	if "--bake" in OS.get_cmdline_user_args():return
 	var sets={}
 	for m in p.get_children():
 		if not m is MeshInstance3D: continue
@@ -144,7 +145,7 @@ func van(p):
 			box(chassis,side*.83,2.38,z,.08,.16,.09,dark)
 			box(chassis,0,2.46,z,1.84,.065,.09,dark)
 		box(chassis,.84*side,2.48,0,.085,.09,3.56,dark)
-		for z in [-2.225,2.225]:box(chassis,0,.61,z,2.18,.2,.195,dark)
+	for z in [-2.225,2.225]:box(chassis,0,.61,z,2.18,.2,.195,dark)
 	box(chassis,0,1.336,2.181,2.04,.12,.038,"ef9530")
 	box(chassis,0,1.38,2.196,.034,1.52,.05,dark)
 	box(chassis,.16,1.22,2.216,.195,.064,.06,dark)

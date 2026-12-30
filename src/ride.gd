@@ -125,7 +125,7 @@ func tick(dt,throttle,turn,wants_boost,handbrake):
 	var grip=clampf(absf(speed)/4.5,0,1)
 	var desired=steering*signf(speed)*grip*(1.78-clampf(absf(speed)*.035,0,1.02))
 	if handbrake:desired*=1.48
-	var yaw_load=t.y/(mass*2.72)
+	var yaw_load=t.y/(mass*9.8)
 	yaw_rate=lerpf(yaw_rate,desired+yaw_load,dt*(3.6 if dirt or handbrake else 7.1))
 	heading=wrapf(heading+yaw_rate*dt,-PI,PI)
 	lateral=lerpf(lateral,f.x/(mass*.78)+(yaw_rate*speed*(.41 if handbrake else .085)),dt*5.0)
